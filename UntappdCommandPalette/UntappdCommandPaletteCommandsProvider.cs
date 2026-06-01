@@ -21,6 +21,12 @@ public partial class UntappdCommandPaletteCommandsProvider : CommandProvider
         var sync = new UntappdSyncService(repository);
 
         _commands = [
+            new CommandItem(new BeerSearchPage())
+            {
+                Title = "Search Beers",
+                Subtitle = "Search Untappd",
+                Icon = Icons.App,
+            },
             new CommandItem(new VenuesPage(repository, sync))
             {
                 Title = "Tracked Venues",
