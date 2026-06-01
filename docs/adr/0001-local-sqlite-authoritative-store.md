@@ -1,0 +1,3 @@
+# Use local SQLite as the authoritative Untappd store
+
+Untappd Command Palette is a standalone PowerToys Command Palette extension and does not depend on the pi Untappd webserver/API at runtime. The extension owns an authoritative local SQLite collection under the signed-in Windows user's local app data, importing Untappd RSS data directly and preserving tracked venues, tracked users, activity, known beers, and availability locally. This trades shared pi infrastructure for simpler installation, offline local-first browsing, and a Command Palette extension that follows the same self-contained pattern as the other extensions in this repository.
