@@ -2,17 +2,21 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
+using UntappdCommandPalette.Commands;
 using UntappdCommandPalette.Data;
+using UntappdCommandPalette.Services;
 
 namespace UntappdCommandPalette.Pages;
 
 internal sealed partial class VenuesPage : ListPage
 {
     private readonly UntappdRepository _repository;
+    private readonly UntappdSyncService _sync;
 
-    public VenuesPage(UntappdRepository repository)
+    public VenuesPage(UntappdRepository repository, UntappdSyncService sync)
     {
         _repository = repository;
+        _sync = sync;
         Icon = Icons.App;
         Title = "Tracked Venues";
         Name = "Open";
@@ -31,6 +35,13 @@ internal sealed partial class VenuesPage : ListPage
             Icon = Icons.App,
         });
 
+        items.Insert(1, new ListItem(new PollDueFeedsCommand(_sync, "venue", "Poll due venue feeds"))
+        {
+            Title = "Poll Due Venue Feeds",
+            Subtitle = "Refresh tracked venue RSS feeds",
+            Icon = Icons.App,
+        });
+
         if (venues.Count == 0)
         {
             items.Add(new ListItem(new NoOpCommand())
@@ -44,7 +55,7 @@ internal sealed partial class VenuesPage : ListPage
         return items.ToArray();
     }
 
-    private static ListItem CreateItem(TrackedVenue venue)
+    private ListItem CreateItem(TrackedVenue venue)
     {
         var tags = venue.ConsecutiveFailures > 0
             ? new[] { new Tag("DEGRADED") { ToolTip = venue.LastError ?? "Feed polling is failing" } }
@@ -52,7 +63,11 @@ internal sealed partial class VenuesPage : ListPage
                 ? new[] { new Tag("NO RSS") }
                 : System.Array.Empty<Tag>();
 
-        return new ListItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" })
+        var command = venue.FeedId is null
+            ? new CopyTextCommand(venue.Url) { Name = "Copy URL" }
+            : (ICommand)new PollFeedCommand(_sync, venue.FeedId.Value, $"Poll {venue.Name}");
+
+        return new ListItem(command)
         {
             Title = venue.Name,
             Subtitle = BuildSubtitle(venue),

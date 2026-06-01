@@ -1,17 +1,21 @@
 using System.Linq;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
+using UntappdCommandPalette.Commands;
 using UntappdCommandPalette.Data;
+using UntappdCommandPalette.Services;
 
 namespace UntappdCommandPalette.Pages;
 
 internal sealed partial class UsersPage : ListPage
 {
     private readonly UntappdRepository _repository;
+    private readonly UntappdSyncService _sync;
 
-    public UsersPage(UntappdRepository repository)
+    public UsersPage(UntappdRepository repository, UntappdSyncService sync)
     {
         _repository = repository;
+        _sync = sync;
         Icon = Icons.App;
         Title = "Tracked Users";
         Name = "Open";
@@ -30,6 +34,13 @@ internal sealed partial class UsersPage : ListPage
             Icon = Icons.App,
         });
 
+        items.Insert(1, new ListItem(new PollDueFeedsCommand(_sync, "user", "Poll due user feeds"))
+        {
+            Title = "Poll Due User Feeds",
+            Subtitle = "Refresh tracked user RSS feeds",
+            Icon = Icons.App,
+        });
+
         if (users.Count == 0)
         {
             items.Add(new ListItem(new NoOpCommand())
@@ -43,14 +54,18 @@ internal sealed partial class UsersPage : ListPage
         return items.ToArray();
     }
 
-    private static ListItem CreateItem(TrackedUser user)
+    private ListItem CreateItem(TrackedUser user)
     {
         var title = string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
         var tags = user.ConsecutiveFailures > 0
             ? new[] { new Tag("DEGRADED") { ToolTip = user.LastError ?? "Feed polling is failing" } }
             : System.Array.Empty<Tag>();
 
-        return new ListItem(new CopyTextCommand(user.RssUrl) { Name = "Copy RSS URL" })
+        var command = user.FeedId is null
+            ? new CopyTextCommand(user.RssUrl) { Name = "Copy RSS URL" }
+            : (ICommand)new PollFeedCommand(_sync, user.FeedId.Value, $"Poll {user.Username}");
+
+        return new ListItem(command)
         {
             Title = title,
             Subtitle = $"@{user.Username}  {(user.LastPollSuccessAt is null ? "never polled" : "last success " + user.LastPollSuccessAt)}",

@@ -2,6 +2,7 @@ using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 using UntappdCommandPalette.Data;
 using UntappdCommandPalette.Pages;
+using UntappdCommandPalette.Services;
 
 namespace UntappdCommandPalette;
 
@@ -17,17 +18,24 @@ public partial class UntappdCommandPaletteCommandsProvider : CommandProvider
         var db = new UntappdDb();
         db.Initialize();
         var repository = new UntappdRepository(db);
+        var sync = new UntappdSyncService(repository);
 
         _commands = [
-            new CommandItem(new VenuesPage(repository))
+            new CommandItem(new VenuesPage(repository, sync))
             {
                 Title = "Tracked Venues",
                 Subtitle = "Untappd local collection",
                 Icon = Icons.App,
             },
-            new CommandItem(new UsersPage(repository))
+            new CommandItem(new UsersPage(repository, sync))
             {
                 Title = "Tracked Users",
+                Subtitle = "Untappd local collection",
+                Icon = Icons.App,
+            },
+            new CommandItem(new ActivityPage(repository, sync))
+            {
+                Title = "Recent Activity",
                 Subtitle = "Untappd local collection",
                 Icon = Icons.App,
             },
