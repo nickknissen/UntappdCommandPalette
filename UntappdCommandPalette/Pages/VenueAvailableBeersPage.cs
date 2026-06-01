@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Microsoft.CommandPalette.Extensions;
@@ -24,6 +25,7 @@ internal sealed partial class VenueAvailableBeersPage : ListPage
         Title = venue.Name;
         Name = "Open";
         Id = "untappd.venue." + venue.Id.ToString(CultureInfo.InvariantCulture);
+        ShowDetails = true;
         PlaceholderText = "Search available beers";
     }
 
@@ -65,11 +67,35 @@ internal sealed partial class VenueAvailableBeersPage : ListPage
         return new ListItem(new CopyTextCommand(title) { Name = "Copy beer" })
         {
             Title = title,
-            Subtitle = $"{bucket} · {SourceLabel(beer.Source)} · last seen {beer.LastSeenAt}" + (beer.DisplayUsername is null ? string.Empty : $" · {beer.DisplayUsername}"),
+            Subtitle = $"{bucket} · {SourceLabel(beer.Source)} · last seen {RelativeTime.Humanize(beer.LastSeenAt)}" + (beer.DisplayUsername is null ? string.Empty : $" · {beer.DisplayUsername}"),
             Icon = Icons.App,
             Tags = [new Tag(bucket.ToUpperInvariant())],
+            Details = BuildDetails(beer, bucket),
         };
     }
+
+    private static Details BuildDetails(AvailableBeerRow beer, string bucket)
+    {
+        var meta = new List<IDetailsElement>(4)
+        {
+            Row("Freshness", $"{bucket} · last seen {RelativeTime.Humanize(beer.LastSeenAt)}"),
+            Row("Source", SourceLabel(beer.Source)),
+        };
+        if (beer.DisplayUsername is not null) meta.Add(Row("Reported by", beer.DisplayUsername));
+
+        return new Details
+        {
+            Title = beer.BeerName,
+            Body = beer.BreweryName is null ? string.Empty : $"by **{beer.BreweryName}**",
+            Metadata = meta.ToArray(),
+        };
+    }
+
+    private static DetailsElement Row(string key, string value) => new()
+    {
+        Key = key,
+        Data = new DetailsLink { Text = value },
+    };
 
     private static string FreshnessBucket(string lastSeenAt)
     {

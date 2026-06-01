@@ -59,7 +59,7 @@ internal sealed partial class ActivityPage : ListPage
         return new ListItem(new CopyTextCommand(title) { Name = "Copy beer" })
         {
             Title = title,
-            Subtitle = $"{who}{where}{rating}  {row.OccurredAt}",
+            Subtitle = $"{who}{where}{rating}  {RelativeTime.Humanize(row.OccurredAt)}",
             Icon = Icons.App,
             Tags = tags,
         };
