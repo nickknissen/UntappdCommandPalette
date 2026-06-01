@@ -63,16 +63,15 @@ internal sealed partial class VenuesPage : ListPage
                 ? new[] { new Tag("NO RSS") }
                 : System.Array.Empty<Tag>();
 
-        var command = venue.FeedId is null
-            ? new CopyTextCommand(venue.Url) { Name = "Copy URL" }
-            : (ICommand)new PollFeedCommand(_sync, venue.FeedId.Value, $"Poll {venue.Name}");
-
-        return new ListItem(command)
+        return new ListItem(new VenueAvailableBeersPage(_repository, _sync, venue))
         {
             Title = venue.Name,
             Subtitle = BuildSubtitle(venue),
             Icon = Icons.App,
             Tags = tags,
+            MoreCommands = venue.FeedId is null
+                ? [new CommandContextItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" })]
+                : [new CommandContextItem(new PollFeedCommand(_sync, venue.FeedId.Value, $"Poll {venue.Name}")), new CommandContextItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" })],
         };
     }
 

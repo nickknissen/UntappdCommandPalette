@@ -229,6 +229,46 @@ LIMIT $limit;
         return rows;
     }
 
+    public IReadOnlyList<AvailableBeerRow> ListAvailableBeers(long venueId)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+SELECT b.name, br.name, ab.last_seen_at, ab.source, ae.display_username
+FROM available_beers ab
+JOIN known_beers b ON b.id = ab.beer_id
+LEFT JOIN known_breweries br ON br.id = b.brewery_id
+LEFT JOIN activity_events ae ON ae.id = ab.last_activity_event_id
+WHERE ab.venue_id = $venueId
+ORDER BY datetime(ab.last_seen_at) DESC, b.name COLLATE NOCASE;
+""";
+        command.Parameters.AddWithValue("$venueId", venueId);
+        using var reader = command.ExecuteReader();
+        var rows = new List<AvailableBeerRow>();
+        while (reader.Read()) rows.Add(new AvailableBeerRow(reader.GetString(0), ReadString(reader, 1), reader.GetString(2), reader.GetString(3), ReadString(reader, 4)));
+        return rows;
+    }
+
+    public IReadOnlyList<KnownBeerRow> ListKnownBeers(int limit = 200)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+SELECT b.name, br.name, COUNT(ae.id) AS checkins, MAX(ae.occurred_at) AS last_seen
+FROM known_beers b
+LEFT JOIN known_breweries br ON br.id = b.brewery_id
+LEFT JOIN activity_events ae ON ae.beer_id = b.id
+GROUP BY b.id, b.name, br.name
+ORDER BY b.name COLLATE NOCASE
+LIMIT $limit;
+""";
+        command.Parameters.AddWithValue("$limit", limit);
+        using var reader = command.ExecuteReader();
+        var rows = new List<KnownBeerRow>();
+        while (reader.Read()) rows.Add(new KnownBeerRow(reader.GetString(0), ReadString(reader, 1), reader.GetInt32(2), ReadString(reader, 3)));
+        return rows;
+    }
+
     private static RssFeedRecord ReadFeed(SqliteDataReader reader) => new(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetInt32(4), ReadString(reader, 5));
 
     private static long? GetOrCreateBrewery(SqliteConnection connection, SqliteTransaction transaction, string name)
@@ -309,5 +349,7 @@ internal sealed record TrackedVenue(long Id, string? UntappdVenueId, string? Slu
 internal sealed record TrackedUser(long Id, string Username, string? DisplayName, string RssUrl, long? FeedId, string? LastPollAttemptAt, string? LastPollSuccessAt, string? LastError, int ConsecutiveFailures);
 internal sealed record RssFeedRecord(long Id, string OwnerType, long OwnerId, string RssUrl, int PollIntervalMinutes, string? LastPollAttemptAt);
 internal sealed record ActivityEventRow(string? DisplayUsername, string BeerName, string? BreweryName, string? VenueName, double? Rating, string OccurredAt, string? Comment);
+internal sealed record AvailableBeerRow(string BeerName, string? BreweryName, string LastSeenAt, string Source, string? DisplayUsername);
+internal sealed record KnownBeerRow(string BeerName, string? BreweryName, int CheckinCount, string? LastSeenAt);
 internal sealed record AddVenueResult(bool Ok, string Message) { public static AddVenueResult Success(string name) => new(true, $"Tracking venue {name}."); public static AddVenueResult Error(string message) => new(false, message); }
 internal sealed record AddUserResult(bool Ok, string Message) { public static AddUserResult Success(string username) => new(true, $"Tracking user {username}."); public static AddUserResult Error(string message) => new(false, message); }

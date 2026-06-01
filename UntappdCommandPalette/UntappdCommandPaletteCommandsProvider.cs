@@ -33,6 +33,12 @@ public partial class UntappdCommandPaletteCommandsProvider : CommandProvider
                 Subtitle = "Untappd local collection",
                 Icon = Icons.App,
             },
+            new CommandItem(new BeersPage(repository))
+            {
+                Title = "Known Beers",
+                Subtitle = "Untappd local collection",
+                Icon = Icons.App,
+            },
             new CommandItem(new ActivityPage(repository, sync))
             {
                 Title = "Recent Activity",
