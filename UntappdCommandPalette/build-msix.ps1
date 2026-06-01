@@ -1,46 +1,22 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  Build (and optionally sign) signed MSIX packages for the TablePlus Command
-  Palette extension.
+  Build (and optionally sign) signed MSIX packages for the Untappd
+  Command Palette extension.
 
 .DESCRIPTION
-  Replaces the previous Inno Setup pipeline. Inno-installed packages cannot
-  be discovered by Command Palette — see PowerToys#47076. CmdPal only
-  enumerates extensions via AppExtensionCatalog, which requires MSIX.
+  Mirrors the SSMSCommandPalette / TablePlusCommandPalette pipeline.
+  CmdPal only enumerates extensions via AppExtensionCatalog, which requires
+  a real MSIX install (sideloaded or Store).
 
   Steps per platform:
     1. dotnet publish with WindowsPackageType=MSIX
     2. Stage publish output, patch AppxManifest (Version, ProcessorArchitecture, Publisher)
     3. Override Microsoft.CommandPalette.Extensions.dll/winmd with the
-       vendored copy from tools/cmdpal-sdk (the NuGet version's WinRT IIDs
-       don't match what CmdPal expects)
+       vendored copy from tools/cmdpal-sdk (NuGet WinRT IIDs don't match
+       what CmdPal expects)
     4. makeappx pack -> .msix
     5. (optional) signtool sign with PFX cert
-
-.PARAMETER Version
-  Three-part version (e.g. 2.0.2). The .0 revision is appended for the
-  AppxManifest Identity Version and AssemblyVersion/FileVersion.
-
-.PARAMETER Platforms
-  One or more of x64, arm64.
-
-.PARAMETER Publisher
-  AppxManifest Identity Publisher subject. Must match the signing cert's
-  subject, otherwise Add-AppxPackage rejects the MSIX.
-
-.PARAMETER CertBase64
-  Base64-encoded PFX bytes. CI provides this via the SIGNING_PFX_BASE64
-  secret. If unset (and -CertPath is also unset), the MSIX is left unsigned.
-
-.PARAMETER CertPassword
-  PFX password. From SIGNING_PFX_PASSWORD secret.
-
-.PARAMETER CertPath
-  Local PFX path (alternative to -CertBase64).
-
-.PARAMETER OutputDir
-  Where the .msix files land. Defaults to bin\Release\msix\.
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -63,16 +39,14 @@ param(
 
     [switch]$Bundle,
 
-    # Build with DEMO_MODE define so the extension surfaces hard-coded
-    # demo connections instead of reading the local TablePlus data files.
-    # Used to take Microsoft Store screenshots without leaking real
-    # connection names or hosts.
+    # Build with DEMO_MODE define. Reserved for future screenshot/demo data
+    # once the extension has list pages backed by sample Untappd records.
     [switch]$Demo
 )
 
 $ErrorActionPreference = "Stop"
 
-$ExtensionName = "TablePlusCommandPalette"
+$ExtensionName = "UntappdCommandPalette"
 $ProjectDir    = $PSScriptRoot
 $RepoRoot      = Split-Path -Parent $ProjectDir
 $ProjectFile   = Join-Path $ProjectDir "$ExtensionName.csproj"
@@ -108,7 +82,7 @@ foreach ($f in @("Microsoft.CommandPalette.Extensions.dll", "Microsoft.CommandPa
 # ---------- Resolve PFX once if provided ----------
 $signingPfx = $null
 if ($CertBase64) {
-    $signingPfx = Join-Path $env:TEMP "tcp-signing-$([Guid]::NewGuid().ToString('N')).pfx"
+    $signingPfx = Join-Path $env:TEMP "ucp-signing-$([Guid]::NewGuid().ToString('N')).pfx"
     [System.IO.File]::WriteAllBytes($signingPfx, [Convert]::FromBase64String($CertBase64))
 } elseif ($CertPath) {
     if (-not (Test-Path $CertPath)) { throw "CertPath not found: $CertPath" }
@@ -160,8 +134,7 @@ try {
         $content = $content -replace 'Language="x-generate"', 'Language="en-us"'
 
         # AppxManifest can only point at concrete asset paths; the scale-200
-        # variants are what we actually publish (no PRI baked into our
-        # unpackaged-style publish output).
+        # variants are what we actually publish.
         $content = $content -replace 'Square150x150Logo="Assets\\[^"]+"', 'Square150x150Logo="Assets\Square150x150Logo.scale-200.png"'
         $content = $content -replace 'Square44x44Logo="Assets\\[^"]+"', 'Square44x44Logo="Assets\Square44x44Logo.scale-200.png"'
         $content = $content -replace 'Wide310x150Logo="Assets\\[^"]+"', 'Wide310x150Logo="Assets\Wide310x150Logo.scale-200.png"'
@@ -172,30 +145,22 @@ try {
 
         [System.IO.File]::WriteAllText($manifestDst, $content, [System.Text.UTF8Encoding]::new($true))
 
-        # If the staging dir got the source-named manifest as well, drop it.
         Remove-Item (Join-Path $stagingDir "Package.appxmanifest") -ErrorAction SilentlyContinue
 
         # ---------- 3. Override SDK DLL/winmd with vendored copy ----------
-        # Otherwise CmdPal's (ICommandProvider) cast fails silently because
-        # the WinRT IIDs from NuGet 0.9.260303001 don't match CmdPal's
-        # internal 0.9.260326002.
+        # NuGet 0.9.260303001 IIDs don't match CmdPal's internal 0.9.260326002 —
+        # cast to (ICommandProvider) fails silently without this override.
         Copy-Item (Join-Path $VendorSdkDir "Microsoft.CommandPalette.Extensions.dll") `
                   (Join-Path $stagingDir "Microsoft.CommandPalette.Extensions.dll") -Force
         Copy-Item (Join-Path $VendorSdkDir "Microsoft.CommandPalette.Extensions.winmd") `
                   (Join-Path $stagingDir "Microsoft.CommandPalette.Extensions.winmd") -Force
 
-        # AppxManifest declares PublicFolder="Public" so the directory must
-        # exist or registration validation rejects the package.
         New-Item -ItemType Directory -Path (Join-Path $stagingDir "Public") -Force | Out-Null
 
-        # Drop development-time files and MSIX-tooling output that sometimes
-        # end up in publish output.
         foreach ($strip in @("build-exe.ps1", "setup-template.iss", "build-msix.ps1", "*.pdb", "app.manifest")) {
             Get-ChildItem $stagingDir -Filter $strip -Recurse -ErrorAction SilentlyContinue |
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
-        # MSIX tooling drops its own AppPackages\<arch>\<name>_Test\ scaffold
-        # inside the publish dir; nuke it before packing.
         $appPackagesNested = Join-Path $stagingDir "AppPackages"
         if (Test-Path $appPackagesNested) { Remove-Item $appPackagesNested -Recurse -Force }
 

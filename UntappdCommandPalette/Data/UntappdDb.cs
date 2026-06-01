@@ -46,7 +46,7 @@ internal sealed class UntappdDb
             Count(connection, "available_beers"));
     }
 
-    private SqliteConnection OpenConnection()
+    public SqliteConnection OpenConnection()
     {
         var connection = new SqliteConnection($"Data Source={DatabasePath}");
         connection.Open();
