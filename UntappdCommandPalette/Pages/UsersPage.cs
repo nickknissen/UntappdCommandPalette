@@ -65,12 +65,18 @@ internal sealed partial class UsersPage : ListPage
             ? new CopyTextCommand(user.RssUrl) { Name = "Copy RSS URL" }
             : (ICommand)new PollFeedCommand(_sync, user.FeedId.Value, $"Poll {user.Username}");
 
+        var profileUrl = $"https://untappd.com/user/{user.Username}";
         return new ListItem(command)
         {
             Title = title,
             Subtitle = $"@{user.Username}  {(user.LastPollSuccessAt is null ? "never polled" : "last success " + user.LastPollSuccessAt)}",
             Icon = Icons.App,
             Tags = tags,
+            MoreCommands = [
+                new CommandContextItem(new OpenExternalUrlCommand(profileUrl, "Open in Untappd")),
+                new CommandContextItem(new CopyTextCommand(user.RssUrl) { Name = "Copy RSS URL" }),
+                new CommandContextItem(new RemoveTrackingCommand(_repository, "user", user.Id, user.Username)),
+            ],
         };
     }
 }

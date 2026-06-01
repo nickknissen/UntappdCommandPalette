@@ -45,7 +45,13 @@ public partial class UntappdCommandPaletteCommandsProvider : CommandProvider
                 Subtitle = "Untappd local collection",
                 Icon = Icons.App,
             },
-            new CommandItem(new DiagnosticsPage(db))
+            new CommandItem(new RssFeedsPage(repository, sync))
+            {
+                Title = "RSS Feeds",
+                Subtitle = "Untappd local collection",
+                Icon = Icons.App,
+            },
+            new CommandItem(new DiagnosticsPage(db, repository))
             {
                 Title = "Diagnostics",
                 Subtitle = "Untappd local collection",

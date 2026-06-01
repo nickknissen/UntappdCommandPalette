@@ -142,6 +142,43 @@ ON CONFLICT(owner_type, owner_id) DO UPDATE SET rss_url = excluded.rss_url, enab
         return AddUserResult.Success(chosenUsername);
     }
 
+    public void RemoveTracking(string targetType, long targetId)
+    {
+        var now = Now();
+        using var connection = _db.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        if (string.Equals(targetType, "venue", StringComparison.OrdinalIgnoreCase))
+        {
+            Execute(connection, transaction, "UPDATE tracked_venues SET removed_at = $removedAt WHERE id = $id;", ("$removedAt", now), ("$id", targetId));
+            Execute(connection, transaction, "UPDATE tracked_rss_feeds SET enabled = 0 WHERE owner_type = 'venue' AND owner_id = $id;", ("$id", targetId));
+            Execute(connection, transaction, "DELETE FROM available_beers WHERE venue_id = $id;", ("$id", targetId));
+            Execute(connection, transaction, "DELETE FROM venue_aliases WHERE venue_id = $id;", ("$id", targetId));
+        }
+        else if (string.Equals(targetType, "user", StringComparison.OrdinalIgnoreCase))
+        {
+            Execute(connection, transaction, "UPDATE tracked_users SET removed_at = $removedAt WHERE id = $id;", ("$removedAt", now), ("$id", targetId));
+            Execute(connection, transaction, "UPDATE tracked_rss_feeds SET enabled = 0 WHERE owner_type = 'user' AND owner_id = $id;", ("$id", targetId));
+        }
+        else
+        {
+            throw new ArgumentException("Unknown tracking target type.", nameof(targetType));
+        }
+
+        transaction.Commit();
+    }
+
+    public void ResetLocalCollection()
+    {
+        using var connection = _db.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var table in new[] { "available_beers", "activity_events", "venue_aliases", "tracked_rss_feeds", "known_beers", "known_breweries", "tracked_users", "tracked_venues" })
+        {
+            Execute(connection, transaction, "DELETE FROM " + table + ";");
+        }
+        transaction.Commit();
+    }
+
     public RssFeedRecord? GetRssFeed(long id)
     {
         using var connection = _db.OpenConnection();
@@ -150,6 +187,29 @@ ON CONFLICT(owner_type, owner_id) DO UPDATE SET rss_url = excluded.rss_url, enab
         command.Parameters.AddWithValue("$id", id);
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadFeed(reader) : null;
+    }
+
+    public IReadOnlyList<RssFeedStatusRow> ListRssFeeds()
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+SELECT f.id, f.owner_type, f.owner_id, f.rss_url, f.poll_interval_minutes, f.last_poll_attempt_at, f.last_poll_success_at, f.last_error, f.consecutive_failures, f.enabled,
+       COALESCE(v.name, u.display_name, u.username, f.owner_type || ' #' || f.owner_id) AS owner_name
+FROM tracked_rss_feeds f
+LEFT JOIN tracked_venues v ON f.owner_type = 'venue' AND f.owner_id = v.id
+LEFT JOIN tracked_users u ON f.owner_type = 'user' AND f.owner_id = u.id
+ORDER BY f.enabled DESC, f.owner_type, owner_name COLLATE NOCASE;
+""";
+        using var reader = command.ExecuteReader();
+        var rows = new List<RssFeedStatusRow>();
+        while (reader.Read())
+        {
+            rows.Add(new RssFeedStatusRow(
+                reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3), reader.GetInt32(4),
+                ReadString(reader, 5), ReadString(reader, 6), ReadString(reader, 7), reader.GetInt32(8), reader.GetInt32(9) == 1, reader.GetString(10)));
+        }
+        return rows;
     }
 
     public IReadOnlyList<RssFeedRecord> ListDueRssFeeds(string? ownerType = null)
@@ -348,6 +408,7 @@ LIMIT $limit;
 internal sealed record TrackedVenue(long Id, string? UntappdVenueId, string? Slug, string Name, string Url, long? FeedId, string? RssUrl, string? LastPollAttemptAt, string? LastPollSuccessAt, string? LastError, int ConsecutiveFailures);
 internal sealed record TrackedUser(long Id, string Username, string? DisplayName, string RssUrl, long? FeedId, string? LastPollAttemptAt, string? LastPollSuccessAt, string? LastError, int ConsecutiveFailures);
 internal sealed record RssFeedRecord(long Id, string OwnerType, long OwnerId, string RssUrl, int PollIntervalMinutes, string? LastPollAttemptAt);
+internal sealed record RssFeedStatusRow(long Id, string OwnerType, long OwnerId, string RssUrl, int PollIntervalMinutes, string? LastPollAttemptAt, string? LastPollSuccessAt, string? LastError, int ConsecutiveFailures, bool Enabled, string OwnerName);
 internal sealed record ActivityEventRow(string? DisplayUsername, string BeerName, string? BreweryName, string? VenueName, double? Rating, string OccurredAt, string? Comment);
 internal sealed record AvailableBeerRow(string BeerName, string? BreweryName, string LastSeenAt, string Source, string? DisplayUsername);
 internal sealed record KnownBeerRow(string BeerName, string? BreweryName, int CheckinCount, string? LastSeenAt);

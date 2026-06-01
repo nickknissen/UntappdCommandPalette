@@ -7,10 +7,12 @@ namespace UntappdCommandPalette.Pages;
 internal sealed partial class DiagnosticsPage : ListPage
 {
     private readonly UntappdDb _db;
+    private readonly UntappdRepository _repository;
 
-    public DiagnosticsPage(UntappdDb db)
+    public DiagnosticsPage(UntappdDb db, UntappdRepository repository)
     {
         _db = db;
+        _repository = repository;
         Icon = Icons.App;
         Title = "Untappd Diagnostics";
         Name = "Open";
@@ -23,6 +25,12 @@ internal sealed partial class DiagnosticsPage : ListPage
         var summary = _db.GetSummary();
 
         return [
+            new ListItem(new FormPage(new ResetCollectionFormContent(_repository), "Reset Local Collection", "untappd.reset"))
+            {
+                Title = "Reset Local Collection",
+                Subtitle = "Danger: removes all local Untappd data",
+                Icon = Icons.App,
+            },
             Row("Database", _db.DatabasePath),
             Row("Schema version", summary.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             Row("Tracked venues", summary.TrackedVenueCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),

@@ -70,8 +70,17 @@ internal sealed partial class VenuesPage : ListPage
             Icon = Icons.App,
             Tags = tags,
             MoreCommands = venue.FeedId is null
-                ? [new CommandContextItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" })]
-                : [new CommandContextItem(new PollFeedCommand(_sync, venue.FeedId.Value, $"Poll {venue.Name}")), new CommandContextItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" })],
+                ? [
+                    new CommandContextItem(new OpenExternalUrlCommand(venue.Url, "Open in Untappd")),
+                    new CommandContextItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" }),
+                    new CommandContextItem(new RemoveTrackingCommand(_repository, "venue", venue.Id, venue.Name)),
+                ]
+                : [
+                    new CommandContextItem(new PollFeedCommand(_sync, venue.FeedId.Value, $"Poll {venue.Name}")),
+                    new CommandContextItem(new OpenExternalUrlCommand(venue.Url, "Open in Untappd")),
+                    new CommandContextItem(new CopyTextCommand(venue.Url) { Name = "Copy URL" }),
+                    new CommandContextItem(new RemoveTrackingCommand(_repository, "venue", venue.Id, venue.Name)),
+                ],
         };
     }
 
